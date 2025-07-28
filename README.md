@@ -1,6 +1,9 @@
 - [ ] create the base api (openai compatible)
 - [ ] memory mcp with tools 
-- [ ] use neo4j and qdrant
-- [ ] scale?
-- [ ] test & submit
-
+- [ ] switch to chroma lite
+- [ ] switch to local models for inference
+- [ ] fix the diabolical bug for memory history out of bounds
+- [ ] implement the client chat for talking with agent with mem
+- [ ] pg viz using drizzlekit studio
+- [ ] implement the tests/ folder
+- [ ] tests/ 
