@@ -14,17 +14,29 @@ import litellm
 from dotenv import load_dotenv
 import json
 
+from config import LlmConfig
+
 load_dotenv()
 
-API_BASE = os.getenv("API_BASE", "https://api.openai.com/v1")
-API_KEY = os.getenv("API_KEY")
-DEFAULT_MODEL = os.getenv("DEFAULT_MODEL", "gpt-3.5-turbo")
-AVAILABLE_MODELS = os.getenv("AVAILABLE_MODELS", DEFAULT_MODEL).split(",")
+# Initialize LLM configuration
+llm_config = LlmConfig(
+    model=os.getenv("DEFAULT_MODEL", "gpt-3.5-turbo"),
+    api_key=os.getenv("API_KEY"),
+    openai_base_url=os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1"),
+    temperature=float(os.getenv("TEMPERATURE", "0.7")),
+    max_tokens=int(os.getenv("MAX_TOKENS", "2000")),
+    top_p=float(os.getenv("TOP_P", "1.0")),
+    top_k=int(os.getenv("TOP_K", "1")),
+    enable_vision=os.getenv("ENABLE_VISION", "false").lower() == "true",
+    vision_details=os.getenv("VISION_DETAILS", "auto")
+)
 
-if API_KEY:
-    litellm.api_key = API_KEY
-if API_BASE != "https://api.openai.com/v1":
-    litellm.api_base = API_BASE
+AVAILABLE_MODELS = os.getenv("AVAILABLE_MODELS", llm_config.model).split(",")
+
+if llm_config.api_key:
+    litellm.api_key = llm_config.api_key
+if llm_config.openai_base_url != "https://api.openai.com/v1":
+    litellm.api_base = llm_config.openai_base_url
 
 app = FastAPI()
 
@@ -37,20 +49,20 @@ class Message(BaseModel):
 
 class ChatCompletionRequest(BaseModel):
     model: str = Field(
-        default_factory=lambda: DEFAULT_MODEL, description="The model to use"
+        default_factory=lambda: llm_config.model, description="The model to use"
     )
     messages: List[Message] = Field(
         ..., description="The messages for the conversation"
     )
     temperature: Optional[float] = Field(
-        0.7, ge=0, le=2, description="Sampling temperature"
+        llm_config.temperature, ge=0, le=2, description="Sampling temperature"
     )
     max_tokens: Optional[int] = Field(
-        None, ge=1, description="Maximum tokens to generate"
+        llm_config.max_tokens, ge=1, description="Maximum tokens to generate"
     )
     stream: Optional[bool] = Field(False, description="Whether to stream responses")
     top_p: Optional[float] = Field(
-        1.0, ge=0, le=1, description="Nucleus sampling parameter"
+        llm_config.top_p, ge=0, le=1, description="Nucleus sampling parameter"
     )
     frequency_penalty: Optional[float] = Field(
         0.0, ge=-2, le=2, description="Frequency penalty"
@@ -98,11 +110,11 @@ class ModelsResponse(BaseModel):
 
 def get_provider_name() -> str:
     """Extract provider name from API base URL or default to 'openai'"""
-    if "groq" in API_BASE.lower():
+    if "groq" in llm_config.openai_base_url.lower():
         return "groq"
-    elif "ollama" in API_BASE.lower():
+    elif "ollama" in llm_config.openai_base_url.lower():
         return "ollama"
-    elif "anthropic" in API_BASE.lower():
+    elif "anthropic" in llm_config.openai_base_url.lower():
         return "anthropic"
     else:
         return "openai"
@@ -132,8 +144,16 @@ async def root():
     return {
         "message": "Memory Agent",
         "provider": get_provider_name(),
-        "api_base": API_BASE,
+        "api_base": llm_config.openai_base_url,
         "available_models": AVAILABLE_MODELS,
+        "config": {
+            "model": llm_config.model,
+            "temperature": llm_config.temperature,
+            "max_tokens": llm_config.max_tokens,
+            "top_p": llm_config.top_p,
+            "top_k": llm_config.top_k,
+            "enable_vision": llm_config.enable_vision
+        }
     }
 
 
@@ -272,6 +292,66 @@ async def stream_chat_completion(kwargs: Dict[str, Any]) -> AsyncGenerator[str, 
 async def health_check():
     """Health check endpoint"""
     return {"status": "healthy", "timestamp": int(time.time())}
+
+
+@app.get("/v1/config")
+async def get_config():
+    """Get current LLM configuration"""
+    return {
+        "model": llm_config.model,
+        "temperature": llm_config.temperature,
+        "max_tokens": llm_config.max_tokens,
+        "top_p": llm_config.top_p,
+        "top_k": llm_config.top_k,
+        "enable_vision": llm_config.enable_vision,
+        "vision_details": llm_config.vision_details,
+        "api_base": llm_config.openai_base_url,
+        "provider": get_provider_name()
+    }
+
+
+class ConfigUpdateRequest(BaseModel):
+    model: Optional[str] = None
+    temperature: Optional[float] = Field(None, ge=0, le=2)
+    max_tokens: Optional[int] = Field(None, ge=1)
+    top_p: Optional[float] = Field(None, ge=0, le=1)
+    top_k: Optional[int] = Field(None, ge=1)
+    enable_vision: Optional[bool] = None
+    vision_details: Optional[str] = None
+
+
+@app.patch("/v1/config")
+async def update_config(config_update: ConfigUpdateRequest):
+    """Update LLM configuration"""
+    global llm_config
+    
+    if config_update.model is not None:
+        llm_config.model = config_update.model
+    if config_update.temperature is not None:
+        llm_config.temperature = config_update.temperature
+    if config_update.max_tokens is not None:
+        llm_config.max_tokens = config_update.max_tokens
+    if config_update.top_p is not None:
+        llm_config.top_p = config_update.top_p
+    if config_update.top_k is not None:
+        llm_config.top_k = config_update.top_k
+    if config_update.enable_vision is not None:
+        llm_config.enable_vision = config_update.enable_vision
+    if config_update.vision_details is not None:
+        llm_config.vision_details = config_update.vision_details
+    
+    return {
+        "message": "Configuration updated successfully",
+        "config": {
+            "model": llm_config.model,
+            "temperature": llm_config.temperature,
+            "max_tokens": llm_config.max_tokens,
+            "top_p": llm_config.top_p,
+            "top_k": llm_config.top_k,
+            "enable_vision": llm_config.enable_vision,
+            "vision_details": llm_config.vision_details
+        }
+    }
 
 
 if __name__ == "__main__":
