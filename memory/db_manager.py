@@ -18,7 +18,9 @@ Base = declarative_base()
 class HistoryRecord(Base):
     __tablename__ = "history"
 
-    id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid.uuid7)
+    id = Column(
+        PG_UUID(as_uuid=False), primary_key=True, default=lambda: str(uuid.uuid7())
+    )
     memory_id = Column(Text)
     old_memory = Column(Text)
     new_memory = Column(Text)
@@ -44,6 +46,12 @@ class PgsqlManager:
         if not database_url:
             raise ValueError(
                 "Database URL is required. Set DATABASE_URL environment variable or provide it as parameter."
+            )
+
+        # postgresql+psycopg:// for using psycopg3
+        if database_url.startswith("postgresql://"):
+            database_url = database_url.replace(
+                "postgresql://", "postgresql+psycopg://", 1
             )
 
         self.engine = create_engine(
@@ -122,7 +130,7 @@ class PgsqlManager:
 
                     return [
                         {
-                            "id": str(record.id),
+                            "id": record.id,
                             "memory_id": record.memory_id,
                             "old_memory": record.old_memory,
                             "new_memory": record.new_memory,
