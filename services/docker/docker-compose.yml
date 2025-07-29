@@ -1,0 +1,60 @@
+services:
+  postgres:
+    image: postgres:latest
+    container_name: long-term-mem-postgres
+    environment:
+      POSTGRES_DB: memory_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  neo4j:
+    image: neo4j:latest
+    container_name: long-term-mem-neo4j
+    volumes:
+      - ./services/neo4j/logs:/logs
+      - ./services/neo4j/config:/config
+      - ./services/neo4j/data:/data
+      - ./services/neo4j/plugins:/plugins
+    environment:
+      - NEO4J_AUTH=neo4j/password
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+    restart: always
+
+  chromadb:
+    image: chromadb/chroma
+    container_name: long-term-mem-chromadb
+    volumes:
+      - chromadb_data:/data
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+    driver: local
+  neo4j_data:
+    driver: local
+  neo4j_logs:
+    driver: local
+  neo4j_import:
+    driver: local
+  neo4j_plugins:
+    driver: local
+  chromadb_data:
+    driver: local
+
+networks:
+  default:
+    name: long-term-mem-network
