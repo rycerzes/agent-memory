@@ -94,7 +94,8 @@ class Neo4jGraphStore:
 
         # Initialize embedding model and LLM
         self.embedding_model = gemini_embedding(config)
-        self.llm = litellm_client(config)
+        if config and hasattr(config, "llm"):
+            self.llm = litellm_client(config.llm)
 
         # Set node label based on configuration
         self.node_label = "__Entity__" if self.base_label else ""
@@ -849,11 +850,30 @@ class Neo4jGraphStore:
         """
         try:
             if user_id:
+                # First check if we have any nodes with the user_id to avoid warnings
+                check_query = (
+                    "MATCH (n) WHERE n.user_id = $user_id RETURN count(n) as count"
+                )
+                check_result = self._run_query(check_query, {"user_id": user_id})
+
+                if check_result[0]["count"] == 0:
+                    # No nodes found for this user, return zero stats without warnings
+                    return {"nodes": 0, "relationships": 0, "user_id": user_id}
+
+                # We have nodes, so use the specific label/property queries
                 label_filter = f":{self.node_label}" if self.node_label else ""
                 node_query = f"MATCH (n{label_filter} {{user_id: $user_id}}) RETURN count(n) as count"
                 rel_query = f"MATCH (n{label_filter} {{user_id: $user_id}})-[r]->() RETURN count(r) as count"
                 parameters = {"user_id": user_id}
             else:
+                # Check if database has any nodes at all
+                check_query = "MATCH (n) RETURN count(n) as count LIMIT 1"
+                check_result = self._run_query(check_query, {})
+
+                if check_result[0]["count"] == 0:
+                    # Empty database, return zero stats
+                    return {"nodes": 0, "relationships": 0, "user_id": user_id}
+
                 node_query = "MATCH (n) RETURN count(n) as count"
                 rel_query = "MATCH ()-[r]->() RETURN count(r) as count"
                 parameters = {}
