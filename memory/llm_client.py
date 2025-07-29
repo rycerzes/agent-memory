@@ -4,7 +4,7 @@ from typing import Dict, List, Optional
 
 import litellm
 
-from utils import extract_json
+from .utils import extract_json
 
 DEFAULT_MODEL = "gpt-4o-mini"
 DEFAULT_TEMPERATURE = 0.1
@@ -17,16 +17,18 @@ OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
 class litellm_client:
     """LiteLLM client for generating responses."""
 
-    def __init__(self, config=None):
+    def __init__(self, config=None, require_function_calling=True):
         """Initialize the LiteLLM client.
 
         Args:
             config: Optional config object with model, temperature, max_tokens, top_p, api_key, and openai_base_url attributes
+            require_function_calling: Whether to require function calling support (default: True)
         """
         self.model = DEFAULT_MODEL
         self.temperature = DEFAULT_TEMPERATURE
         self.max_tokens = DEFAULT_MAX_TOKENS
         self.top_p = DEFAULT_TOP_P
+        self.supports_functions = False
 
         if config:
             self.model = getattr(config, "model", DEFAULT_MODEL)
@@ -34,21 +36,54 @@ class litellm_client:
             self.max_tokens = getattr(config, "max_tokens", DEFAULT_MAX_TOKENS)
             self.top_p = getattr(config, "top_p", DEFAULT_TOP_P)
             api_key = getattr(config, "api_key", API_KEY)
-            openai_base_url = getattr(config, "openai_base_url", OPENAI_BASE_URL)
+            self.openai_base_url = getattr(config, "openai_base_url", OPENAI_BASE_URL)
         else:
             api_key = API_KEY
-            openai_base_url = OPENAI_BASE_URL
+            self.openai_base_url = OPENAI_BASE_URL
 
         # Configure litellm with API key and base URL
         if api_key:
             litellm.api_key = api_key
 
-        if openai_base_url and openai_base_url != "https://api.openai.com/v1":
-            litellm.api_base = openai_base_url
+        if self.openai_base_url and self.openai_base_url != "https://api.openai.com/v1":
+            litellm.api_base = self.openai_base_url
 
-        if not litellm.supports_function_calling(self.model):
+        # Disable cost calculation to avoid warnings for custom models
+        litellm.suppress_debug_info = True
+        litellm.turn_off_message_logging = (
+            False  # Keep message logging but disable cost warnings
+        )
+
+        # Check function calling support with proper provider prefix
+        model_with_provider = self._get_model_with_provider(
+            self.model, self.openai_base_url
+        )
+
+        # Override litellm's function calling detection for known Groq models that support it
+        if self._get_provider_name(self.openai_base_url) == "groq":
+            # Known Groq models that support function calling
+            groq_function_calling_models = [
+                "llama-3.1-8b-instant",
+                "llama-3.3-70b-versatile",
+                "gemma2-9b-it",
+                "meta-llama/llama-4-scout-17b-16e-instruct",
+                "meta-llama/llama-4-maverick-17b-128e-instruct",
+                "deepseek-r1-distill-llama-70b",
+                "moonshotai/kimi-k2-instruct",
+            ]
+            self.supports_functions = any(
+                model in self.model for model in groq_function_calling_models
+            )
+        elif self._get_provider_name(self.openai_base_url) == "vllm":
+            self.supports_functions = True
+        else:
+            self.supports_functions = litellm.supports_function_calling(
+                model_with_provider
+            )
+
+        if require_function_calling and not self.supports_functions:
             raise ValueError(
-                f"Model '{self.model}' in litellm does not support function calling."
+                f"Model '{model_with_provider}' in litellm does not support function calling."
             )
 
     def _get_provider_name(self, base_url: str = None) -> str:
@@ -62,6 +97,8 @@ class litellm_client:
             return "ollama"
         elif "anthropic" in base_url.lower():
             return "anthropic"
+        elif "modal.run" in base_url.lower() or "vllm" in base_url.lower():
+            return "vllm"
         else:
             return "openai"
 
@@ -69,10 +106,17 @@ class litellm_client:
         """Add provider prefix to model name if needed"""
         provider = self._get_provider_name(base_url)
 
-        if "/" in model:
+        # If the model already has a provider prefix, return as is
+        if "/" in model and any(
+            provider_prefix in model
+            for provider_prefix in ["groq/", "ollama/", "anthropic/", "openai/"]
+        ):
             return model
 
-        if provider == "groq" or any(
+        # For VLLM endpoints, always use openai/ prefix regardless of model name structure
+        if provider == "vllm":
+            return f"openai/{model}"
+        elif provider == "groq" or any(
             pattern in model.lower() for pattern in ["llama", "mixtral", "gemma"]
         ):
             return f"groq/{model}"
@@ -135,7 +179,9 @@ class litellm_client:
             str or dict: The generated response.
         """
         # Get the model with proper provider prefix
-        model_with_provider = self._get_model_with_provider(self.model)
+        model_with_provider = self._get_model_with_provider(
+            self.model, self.openai_base_url
+        )
 
         params = {
             "model": model_with_provider,
