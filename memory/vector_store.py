@@ -182,7 +182,7 @@ class ChromaVectorStore:
 
         update_kwargs = {"ids": [vector_id]}
 
-        if vector is not None:
+        if vector is not None and len(vector) > 0:
             update_kwargs["embeddings"] = [vector]
 
         if payload is not None:
@@ -214,9 +214,9 @@ class ChromaVectorStore:
 
         return {
             "id": results["ids"][0],
-            "embedding": results["embeddings"][0] if results["embeddings"] else None,
-            "metadata": results["metadatas"][0] if results["metadatas"] else {},
-            "document": results["documents"][0] if results["documents"] else "",
+            "embedding": results["embeddings"][0] if results["embeddings"] is not None and len(results["embeddings"]) > 0 else None,
+            "metadata": results["metadatas"][0] if results["metadatas"] is not None and len(results["metadatas"]) > 0 else {},
+            "document": results["documents"][0] if results["documents"] is not None and len(results["documents"]) > 0 else "",
         }
 
     def list_cols(self):
@@ -282,10 +282,10 @@ class ChromaVectorStore:
                 {
                     "id": results["ids"][i],
                     "embedding": results["embeddings"][i]
-                    if results["embeddings"]
+                    if results["embeddings"] is not None and len(results["embeddings"]) > i
                     else None,
-                    "metadata": results["metadatas"][i] if results["metadatas"] else {},
-                    "document": results["documents"][i] if results["documents"] else "",
+                    "metadata": results["metadatas"][i] if results["metadatas"] is not None and len(results["metadatas"]) > i else {},
+                    "document": results["documents"][i] if results["documents"] is not None and len(results["documents"]) > i else "",
                 }
             )
 
