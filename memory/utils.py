@@ -1,6 +1,6 @@
 import re
 
-from prompts import FACT_RETRIEVAL_PROMPT
+from .prompts import FACT_RETRIEVAL_PROMPT
 
 
 def get_fact_retrieval_messages(message):
