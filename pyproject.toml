@@ -1,7 +1,7 @@
 [project]
-name = "long-term-mem"
+name = "agent-memory"
 version = "0.1.0"
-description = "A conversational agent supporting multiple LLM providers via OpenAI-compatible APIs"
+description = "memory system for AI agents, designed to store, retrieve, and manage different types of memories"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
