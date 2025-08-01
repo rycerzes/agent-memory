@@ -205,3 +205,6 @@ __marimo__/
 
 # docker services
 services/neo4j/*
+
+# temp
+temp*
