@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 from typing import Dict, List, Optional
 
@@ -12,6 +13,8 @@ DEFAULT_MAX_TOKENS = 2000
 DEFAULT_TOP_P = 0.1
 API_KEY = os.getenv("API_KEY")
 OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
+
+logger = logging.getLogger(__name__)
 
 
 class litellm_client:
@@ -144,16 +147,27 @@ class litellm_client:
                 "tool_calls": [],
             }
 
-            if response.choices[0].message.tool_calls:
+            if (
+                hasattr(response.choices[0].message, "tool_calls")
+                and response.choices[0].message.tool_calls
+            ):
                 for tool_call in response.choices[0].message.tool_calls:
-                    processed_response["tool_calls"].append(
-                        {
-                            "name": tool_call.function.name,
-                            "arguments": json.loads(
-                                extract_json(tool_call.function.arguments)
-                            ),
-                        }
-                    )
+                    try:
+                        # Try to parse the arguments as JSON
+                        arguments_str = extract_json(tool_call.function.arguments)
+                        arguments = json.loads(arguments_str)
+
+                        processed_response["tool_calls"].append(
+                            {
+                                "name": tool_call.function.name,
+                                "arguments": arguments,
+                            }
+                        )
+                    except (json.JSONDecodeError, ValueError, TypeError) as e:
+                        logger.error(f"Error parsing tool call arguments: {e}")
+                        logger.error(f"Raw arguments: {tool_call.function.arguments}")
+                        # Skip this tool call if arguments can't be parsed
+                        continue
 
             return processed_response
         else:

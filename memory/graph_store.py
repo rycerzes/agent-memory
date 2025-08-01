@@ -197,11 +197,33 @@ class Neo4jGraphStore:
             )
 
             entity_type_map = {}
-            if response.get("tool_calls"):
+            # Check if response is a dictionary and has tool_calls
+            if isinstance(response, dict) and response.get("tool_calls"):
                 for tool_call in response["tool_calls"]:
                     if tool_call["name"] == "extract_entities":
-                        for item in tool_call["arguments"]["entities"]:
-                            entity_type_map[item["entity"]] = item["entity_type"]
+                        # Ensure arguments is a dictionary
+                        arguments = tool_call["arguments"]
+                        if isinstance(arguments, str):
+                            import json
+
+                            try:
+                                arguments = json.loads(arguments)
+                            except json.JSONDecodeError:
+                                logger.error(
+                                    f"Failed to parse arguments as JSON: {arguments}"
+                                )
+                                continue
+
+                        if isinstance(arguments, dict) and "entities" in arguments:
+                            for item in arguments["entities"]:
+                                if (
+                                    isinstance(item, dict)
+                                    and "entity" in item
+                                    and "entity_type" in item
+                                ):
+                                    entity_type_map[item["entity"]] = item[
+                                        "entity_type"
+                                    ]
 
             # Normalize entity names and types
             normalized_map = {}
@@ -246,10 +268,25 @@ class Neo4jGraphStore:
             )
 
             relations = []
-            if response.get("tool_calls"):
+            # Check if response is a dictionary and has tool_calls
+            if isinstance(response, dict) and response.get("tool_calls"):
                 for tool_call in response["tool_calls"]:
                     if tool_call["name"] == "establish_relationships":
-                        relations = tool_call["arguments"]["entities"]
+                        # Ensure arguments is a dictionary
+                        arguments = tool_call["arguments"]
+                        if isinstance(arguments, str):
+                            import json
+
+                            try:
+                                arguments = json.loads(arguments)
+                            except json.JSONDecodeError:
+                                logger.error(
+                                    f"Failed to parse arguments as JSON: {arguments}"
+                                )
+                                continue
+
+                        if isinstance(arguments, dict) and "entities" in arguments:
+                            relations = arguments["entities"]
 
             # Normalize relationship data
             normalized_relations = []
@@ -470,21 +507,37 @@ class Neo4jGraphStore:
             )
 
             to_delete = []
-            if response.get("tool_calls"):
+            # Check if response is a dictionary and has tool_calls
+            if isinstance(response, dict) and response.get("tool_calls"):
                 for tool_call in response["tool_calls"]:
                     if tool_call["name"] == "delete_graph_memory":
-                        args = tool_call["arguments"]
-                        to_delete.append(
-                            {
-                                "source": args["source"].lower().replace(" ", "_"),
-                                "destination": args["destination"]
-                                .lower()
-                                .replace(" ", "_"),
-                                "relationship": args["relationship"]
-                                .lower()
-                                .replace(" ", "_"),
-                            }
-                        )
+                        # Ensure arguments is a dictionary
+                        arguments = tool_call["arguments"]
+                        if isinstance(arguments, str):
+                            import json
+
+                            try:
+                                arguments = json.loads(arguments)
+                            except json.JSONDecodeError:
+                                logger.error(
+                                    f"Failed to parse arguments as JSON: {arguments}"
+                                )
+                                continue
+
+                        if isinstance(arguments, dict):
+                            to_delete.append(
+                                {
+                                    "source": arguments["source"]
+                                    .lower()
+                                    .replace(" ", "_"),
+                                    "destination": arguments["destination"]
+                                    .lower()
+                                    .replace(" ", "_"),
+                                    "relationship": arguments["relationship"]
+                                    .lower()
+                                    .replace(" ", "_"),
+                                }
+                            )
 
             return to_delete
 
