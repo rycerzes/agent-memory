@@ -1,9 +1,3 @@
-- [ ] create the base api (openai compatible)
-- [ ] memory mcp with tools 
-- [ ] switch to chroma lite
-- [ ] switch to local models for inference
-- [ ] fix the diabolical bug for memory history out of bounds
-- [ ] implement the client chat for talking with agent with mem
-- [ ] pg viz using drizzlekit studio
-- [ ] implement the tests/ folder
-- [ ] tests/ 
+- [ ] memory mcp with tools
+- [ ] add an api endpoint which uses the memory package with another llm with a system for talking to which would respond with the memory used in a <memory></memory>
+- [ ] readme docs
